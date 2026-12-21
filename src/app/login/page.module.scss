@@ -1,0 +1,139 @@
+.loginPage {
+  --surface-muted: rgb(3 10 32 / 55%);
+  --border: rgb(150 205 245 / 24%);
+  --text: #e6eef8;
+  --text-secondary: #c9d8ea;
+  --text-muted: #a3b7d0;
+  --text-subtle: #8fa6c2;
+  --primary: #35b4ff;
+  --accent: #ff9515;
+  --accent-hover: #ffa83d;
+  --accent-text: #1e1e2a;
+  --danger: #ff7070;
+  --danger-soft: rgb(255 67 67 / 16%);
+  color-scheme: dark;
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  padding: 24px clamp(24px, 7vw, 140px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(420px, 25vw, 500px);
+  align-items: center;
+  gap: clamp(24px, 4vw, 80px);
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 28% 45%, rgb(0 140 170 / 55%), transparent 48%),
+    radial-gradient(circle at 92% 8%, rgb(58 34 200 / 42%), transparent 46%),
+    radial-gradient(circle at 80% 105%, rgb(0 120 174 / 50%), transparent 46%),
+    #081231;
+  color: var(--text);
+}
+
+.visual {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 108vh);
+  aspect-ratio: 1;
+  margin-block: -12vh;
+}
+
+.card {
+  position: relative;
+  padding: 32px 36px 36px;
+  border-radius: 28px;
+  background: linear-gradient(155deg, rgb(30 78 128 / 62%), rgb(9 20 54 / 80%) 60%);
+  backdrop-filter: blur(22px) saturate(130%);
+  box-shadow:
+    inset 0 1px 0 rgb(190 230 255 / 35%),
+    inset 0 0 0 1px rgb(150 205 245 / 16%),
+    0 40px 90px rgb(1 5 24 / 65%);
+  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  h1 {
+    font-size: 42px;
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+
+  p {
+    margin: 6px 0 22px;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+}
+
+.language {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  z-index: 2;
+}
+
+.footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-subtle);
+}
+
+.logo {
+  display: block;
+  width: 150px;
+  height: auto;
+  margin-bottom: 26px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+@media (max-width: 860px) {
+  .loginPage {
+    padding: 0 16px 32px;
+    grid-template-columns: minmax(0, 440px);
+    justify-content: center;
+    align-content: start;
+    gap: 0;
+  }
+
+  .visual {
+    width: 460px;
+    max-width: 120vw;
+    margin: -40px 0 -170px;
+  }
+
+  .card {
+    padding: 28px 24px;
+  }
+
+  .language {
+    top: 12px;
+    right: 12px;
+  }
+
+  .language {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  z-index: 2;
+}
+
+.footer {
+    position: static;
+    margin-top: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}

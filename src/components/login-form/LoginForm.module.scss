@@ -1,0 +1,138 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  label {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-secondary);
+  }
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  height: 50px;
+  padding-left: 16px;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-muted);
+  color: var(--text-subtle);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+
+  &:focus-within {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 4px rgb(53 180 255 / 22%);
+    color: var(--primary);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 12px;
+    border: none;
+    border-radius: 12px;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 16px;
+
+    &::placeholder {
+      color: var(--text-muted);
+    }
+
+    &:autofill {
+      -webkit-text-fill-color: var(--text);
+      caret-color: var(--text);
+      transition: background-color 99999s;
+    }
+  }
+}
+
+.reveal {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text);
+  }
+}
+
+.submit {
+  height: 52px;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgb(255 225 180 / 70%),
+    0 10px 28px rgb(255 149 21 / 30%);
+  transition:
+    background 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+
+  svg {
+    transition: transform 0.15s;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--accent-hover);
+    box-shadow:
+      inset 0 1px 0 rgb(255 225 180 / 70%),
+      0 14px 34px rgb(255 149 21 / 42%);
+    transform: translateY(-1px);
+
+    svg {
+      transform: translateX(3px);
+    }
+  }
+
+  &:disabled {
+    opacity: 0.7;
+    cursor: wait;
+  }
+}
+
+.error {
+  padding: 12px 14px;
+  border: 1px solid var(--danger);
+  border-radius: 14px;
+  background: var(--danger-soft);
+  color: var(--text);
+  font-size: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submit,
+  .submit svg {
+    transition: none;
+  }
+}

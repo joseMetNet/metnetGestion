@@ -1,0 +1,28 @@
+.appLayout {
+  display: flex;
+  height: 100vh;
+  background: var(--background);
+}
+
+.appMain {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.appContent {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+@media (max-width: 768px) {
+  .appLayout {
+    display: block;
+  }
+
+  .appMain {
+    width: 100%;
+  }
+}

@@ -1,0 +1,40 @@
+.switch {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-muted);
+
+  button {
+    min-width: 36px;
+    height: 28px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition:
+      background 0.15s,
+      color 0.15s;
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+
+  .active {
+    background: var(--primary);
+    color: #fff;
+    cursor: default;
+
+    &:hover {
+      color: #fff;
+    }
+  }
+}

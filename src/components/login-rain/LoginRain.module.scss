@@ -1,0 +1,19 @@
+.rain {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: clamp(180px, 22vw, 420px);
+  height: 100%;
+  pointer-events: none;
+  mask-image:
+    linear-gradient(to right, #000 55%, transparent),
+    linear-gradient(to bottom, transparent, #000 15%, #000 85%, transparent);
+  mask-composite: intersect;
+}
+
+@media (max-width: 860px) {
+  .rain {
+    display: none;
+  }
+}
