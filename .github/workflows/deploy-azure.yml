@@ -20,7 +20,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
 
       - run: npm ci
@@ -49,17 +49,21 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: ${{ steps.deploy.outputs.webapp-url }}
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: release
 
-      - id: deploy
-        uses: azure/webapps-deploy@v3
+      - uses: azure/login@v2
+        with:
+          client-id: 2625986b-0a2b-4897-9429-ad090cef4d5f
+          tenant-id: 54eb4e14-db9e-4bdf-9198-cf5160391b05
+          subscription-id: 47708c2b-ff8e-4983-980c-e5bd72243e02
+
+      - uses: azure/webapps-deploy@v3
         with:
           app-name: metnetgestion
-          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
           package: release.zip

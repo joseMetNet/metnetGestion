@@ -56,14 +56,11 @@ Manages projects, tasks and team workload. Built with Next.js (App Router), Type
 
 Every push to `main` runs `.github/workflows/deploy-azure.yml`: it installs, lints, type-checks and builds the app (`output: "standalone"`), then deploys the package to Azure App Service.
 
-One-time setup:
+The App Service `metnetgestion` (Linux, Node 26) is already configured:
 
-1. Create an App Service on Linux with the Node 22 LTS runtime.
-2. In the App Service, under **Settings > Environment variables**, add `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE`, `DB_ENCRYPT=true`, `DB_TRUST_SERVER_CERTIFICATE=false`, `SESSION_SECRET`, `APP_TIME_ZONE` and `SCM_DO_BUILD_DURING_DEPLOYMENT=false`.
-3. Under **Settings > Configuration > General settings**, set the startup command to `node server.js`.
-4. In the Azure SQL server, under **Networking**, allow Azure services to access the server (or add the App Service outbound IP addresses).
-5. Download the publish profile from the App Service **Overview** page. In **Settings > Configuration**, enable *SCM Basic Auth Publishing Credentials* if the download is disabled.
-6. In the GitHub repository, under **Settings > Secrets and variables > Actions**, add the secret `AZURE_WEBAPP_PUBLISH_PROFILE` with the content of the publish profile. The workflow deploys to the App Service `metnetgestion`.
+- Environment variables: `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE`, `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE`, `SESSION_SECRET`, `APP_TIME_ZONE` and `SCM_DO_BUILD_DURING_DEPLOYMENT=false`.
+- Startup command: `node server.js`.
+- GitHub signs in to Azure with OpenID Connect through the Entra ID app `github-metnetGestion-deploy`. It trusts only the `main` branch of this repository and has the *Website Contributor* role on `metnetgestion` only, so no password is stored in GitHub.
 
 The workflow can also be started manually from the **Actions** tab.
 
