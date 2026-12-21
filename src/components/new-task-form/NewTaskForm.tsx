@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { BriefcaseIcon, CalendarIcon, ChevronDownIcon, ChevronLeftIcon, PlusIcon, UserIcon } from "@/components/icons";
+import { AttachmentPicker } from "@/components/task-attachments/AttachmentPicker";
+import { sendForm } from "@/components/ui/api";
 import { useI18n } from "@/i18n/I18nProvider";
 import { addDays } from "@/lib/dates";
+import { ATTACHMENTS_PER_TASK } from "@/lib/task-attachments";
 import {
   DESCRIPTION_MAX_LENGTH,
   TITLE_MAX_LENGTH,
@@ -17,11 +20,13 @@ import {
   TASK_STATUSES,
   type Developer,
   type ProjectHealth,
+  type Task,
   type TaskPriority,
 } from "@/types";
 import styles from "./NewTaskForm.module.scss";
 
 const REDIRECT_DELAY_MS = 1800;
+const PARTIAL_REDIRECT_DELAY_MS = 6000;
 
 const priorityDots: Record<TaskPriority, string> = {
   Low: styles.dotLow,
@@ -82,11 +87,14 @@ export function NewTaskForm({ projects, developers, memberIds, initialProjectId,
   });
   const [errors, setErrors] = useState<TaskFieldErrors>({});
   const [formError, setFormError] = useState("");
-  const [state, setState] = useState<"idle" | "submitting" | "created">("idle");
+  const [files, setFiles] = useState<File[]>([]);
+  const [filesError, setFilesError] = useState("");
+  const [state, setState] = useState<"idle" | "submitting" | "created" | "partial">("idle");
 
   useEffect(() => {
-    if (state !== "created") return;
-    const timeout = setTimeout(() => router.push(backHref), REDIRECT_DELAY_MS);
+    if (state !== "created" && state !== "partial") return;
+    const delay = state === "partial" ? PARTIAL_REDIRECT_DELAY_MS : REDIRECT_DELAY_MS;
+    const timeout = setTimeout(() => router.push(backHref), delay);
     return () => clearTimeout(timeout);
   }, [state, router, backHref]);
 
@@ -143,6 +151,17 @@ export function NewTaskForm({ projects, developers, memberIds, initialProjectId,
         body: JSON.stringify(result.data),
       });
       if (response.ok) {
+        const task: Task = await response.json();
+        if (files.length > 0) {
+          const form = new FormData();
+          files.forEach((file) => form.append("files", file));
+          const upload = await sendForm(`/api/tasks/${task.taskId}/attachments`, "POST", form);
+          if (!upload.ok) {
+            setFormError(t.attachments.createdWithoutFiles(upload.error ?? t.common.genericError));
+            setState("partial");
+            return;
+          }
+        }
         setState("created");
         return;
       }
@@ -293,6 +312,20 @@ export function NewTaskForm({ projects, developers, memberIds, initialProjectId,
               />
             </div>
           </Field>
+
+          <div className={styles.field}>
+            <span className={styles.fieldLabel}>
+              {t.attachments.label} <span className={styles.optionalLabel}>({t.attachments.optional})</span>
+            </span>
+            <AttachmentPicker
+              files={files}
+              maxFiles={ATTACHMENTS_PER_TASK}
+              disabled={state !== "idle"}
+              onChange={setFiles}
+              onError={setFilesError}
+            />
+            {filesError && <span className={styles.fieldError}>{filesError}</span>}
+          </div>
 
           <div className={styles.formActions}>
             <Link href={backHref} className={`${styles.btn} ${styles.btnCancel}`}>

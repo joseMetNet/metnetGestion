@@ -1,0 +1,234 @@
+.page {
+  position: relative;
+  padding: 32px;
+  animation: fadeIn 0.2s ease 0.1s both;
+}
+
+.indicator {
+  position: absolute;
+  top: 32px;
+  right: 32px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 6%);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--primary-soft);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bone {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--border) 0%,
+    color-mix(in srgb, var(--border) 45%, var(--surface)) 50%,
+    var(--border) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+
+.titleBone {
+  width: min(280px, 60%);
+  height: 28px;
+}
+
+.subtitleBone {
+  width: min(420px, 80%);
+  height: 14px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.smallBone {
+  width: 55%;
+  height: 12px;
+}
+
+.numberBone {
+  width: 40%;
+  height: 26px;
+}
+
+.table {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 3fr 2fr 2fr 1fr;
+  gap: 20px;
+  padding: 16px 20px;
+
+  & + & {
+    border-top: 1px solid var(--border);
+  }
+
+  .bone {
+    height: 12px;
+  }
+}
+
+.cellWide {
+  width: 80%;
+}
+
+.cell {
+  width: 65%;
+}
+
+.cellSmall {
+  width: 50%;
+}
+
+.splash {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: var(--background);
+  animation: fadeIn 0.25s ease 0.1s both;
+}
+
+.splashMark {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 8%);
+}
+
+.splashRing {
+  position: absolute;
+  inset: -4px;
+  border: 3px solid transparent;
+  border-top-color: var(--primary);
+  border-right-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+.splashLogo {
+  width: 44px;
+  height: 44px;
+}
+
+.splashText {
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 700px) {
+  .page {
+    padding: 20px 16px;
+  }
+
+  .indicator {
+    position: static;
+    margin-bottom: 16px;
+  }
+
+  .row {
+    grid-template-columns: 2fr 1fr;
+
+    .bone:nth-child(n + 3) {
+      display: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bone,
+  .spinner,
+  .splashRing {
+    animation: none;
+  }
+}
+
+.splashOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  animation-delay: 0s;
+}

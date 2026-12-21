@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { TaskAttachments } from "@/components/task-attachments/TaskAttachments";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDate } from "@/lib/dates";
 import type { Task } from "@/types";
@@ -59,6 +60,9 @@ export function TaskDetail({ task, timeZone, onClose }: TaskDetailProps) {
                 <div className={styles.metaValue}>{value}</div>
               </div>
             ))}
+          </div>
+          <div className={styles.modalAttachments}>
+            <TaskAttachments taskId={task.taskId} timeZone={timeZone} />
           </div>
         </div>
       </div>

@@ -342,3 +342,8 @@
     grid-template-columns: 1fr;
   }
 }
+
+.optionalLabel {
+  color: var(--text-muted);
+  font-weight: 500;
+}

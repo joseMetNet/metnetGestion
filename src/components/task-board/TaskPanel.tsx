@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PriorityBadge, StatusBadge } from "@/components/project-tasks/TaskBadges";
+import { TaskAttachments } from "@/components/task-attachments/TaskAttachments";
 import { sendJson } from "@/components/ui/api";
 import { Modal } from "@/components/ui/Modal";
 import ui from "@/components/ui/ui.module.scss";
@@ -149,6 +150,10 @@ export function TaskPanel({ task, timeZone, isScoped, busy, onStatusChange, onNo
           )}
           {task.canWork && <span className={ui.hint}>{t.taskBoard.statusHint}</span>}
         </section>
+
+        <div className={styles.block}>
+          <TaskAttachments taskId={task.taskId} timeZone={timeZone} />
+        </div>
 
         <section className={styles.block}>
           <h3>{t.taskBoard.activityTitle}</h3>

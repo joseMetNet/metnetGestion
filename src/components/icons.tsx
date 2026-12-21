@@ -179,3 +179,14 @@ export const BoardIcon = icon(
 );
 
 export const MessageIcon = icon(<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />);
+
+export const PaperclipIcon = icon(
+  <path d="M21.4 11.1l-9.2 9.2a6 6 0 01-8.5-8.5l9.2-9.2a4 4 0 015.7 5.7l-9.2 9.2a2 2 0 01-2.8-2.8l8.5-8.5" />,
+);
+
+export const DownloadIcon = icon(
+  <>
+    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+    <path d="M7 10l5 5 5-5M12 15V3" />
+  </>,
+);
