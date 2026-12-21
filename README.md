@@ -63,7 +63,7 @@ One-time setup:
 3. Under **Settings > Configuration > General settings**, set the startup command to `node server.js`.
 4. In the Azure SQL server, under **Networking**, allow Azure services to access the server (or add the App Service outbound IP addresses).
 5. Download the publish profile from the App Service **Overview** page. In **Settings > Configuration**, enable *SCM Basic Auth Publishing Credentials* if the download is disabled.
-6. In the GitHub repository, under **Settings > Secrets and variables > Actions**, add the secret `AZURE_WEBAPP_PUBLISH_PROFILE` with the content of the publish profile and the variable `AZURE_WEBAPP_NAME` with the App Service name.
+6. In the GitHub repository, under **Settings > Secrets and variables > Actions**, add the secret `AZURE_WEBAPP_PUBLISH_PROFILE` with the content of the publish profile. The workflow deploys to the App Service `metnetgestion`.
 
 The workflow can also be started manually from the **Actions** tab.
 
