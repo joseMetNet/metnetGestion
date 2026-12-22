@@ -448,3 +448,13 @@
   font-size: 12px;
   color: var(--text-muted);
 }
+
+.footerStart {
+  margin-right: auto;
+}
+
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

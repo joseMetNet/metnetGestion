@@ -11,6 +11,7 @@ import {
   type PermissionOverrides,
   type RoleCode,
 } from "@/lib/permissions";
+import { needsDeveloperProfile, OWNER_ROLE } from "@/lib/roles";
 import type { NewUserInput } from "@/lib/team-validation";
 import type { TeamMember, User } from "@/types";
 import { ApiError } from "./api";
@@ -65,11 +66,12 @@ export async function getTeam(): Promise<TeamMember[]> {
       SELECT u.UserId AS userId, d.DeveloperId AS developerId, u.FirstName AS firstName, u.LastName AS lastName,
         u.Email AS email, u.RoleCode AS roleCode, u.IsActive AS isActive, u.LastLoginAt AS lastLoginAt
       FROM dbo.Users AS u
-      LEFT JOIN dbo.Developers AS d ON d.UserId = u.UserId
+      LEFT JOIN dbo.Developers AS d ON d.UserId = u.UserId AND d.DeletedAt IS NULL
+      WHERE u.DeletedAt IS NULL
       UNION ALL
       SELECT NULL, d.DeveloperId, d.FirstName, d.LastName, d.Email, NULL, d.IsActive, NULL
       FROM dbo.Developers AS d
-      WHERE d.UserId IS NULL
+      WHERE d.UserId IS NULL AND d.DeletedAt IS NULL
       ORDER BY firstName, lastName
     `),
     getAllOverrides(),
@@ -96,8 +98,8 @@ async function getStoredUser(userId: number): Promise<StoredUser> {
     .query<{ userId: number; roleCode: string; developerId: number | null }>(`
       SELECT u.UserId AS userId, u.RoleCode AS roleCode, d.DeveloperId AS developerId
       FROM dbo.Users AS u
-      LEFT JOIN dbo.Developers AS d ON d.UserId = u.UserId
-      WHERE u.UserId = @userId
+      LEFT JOIN dbo.Developers AS d ON d.UserId = u.UserId AND d.DeletedAt IS NULL
+      WHERE u.UserId = @userId AND u.DeletedAt IS NULL
     `);
   const row = result.recordset[0];
   if (!row) throw new ApiError(404, (await getDictionary()).api.userNotFound);
@@ -110,7 +112,7 @@ async function assertCanAssignRole(actor: User, roleCode: RoleCode): Promise<{ n
   const role = await getRole(roleCode);
   if (!role) throw new ApiError(400, t.validation.roleRequired, { roleCode: t.validation.roleRequired });
   if (!isWithin(role.permissions, actor.permissions)) throw new ApiError(403, t.api.roleNotAllowed);
-  return { needsProfile: role.tier === "Member" };
+  return { needsProfile: needsDeveloperProfile(role) };
 }
 
 async function assertCanManage(actor: User, target: StoredUser): Promise<void> {
@@ -134,7 +136,7 @@ export async function createUser(actor: User, input: NewUserInput): Promise<{ us
     if (input.developerId) {
       const developer = await new sql.Request(transaction)
         .input("developerId", sql.Int, input.developerId)
-        .query<{ userId: number | null }>("SELECT UserId AS userId FROM dbo.Developers WITH (UPDLOCK) WHERE DeveloperId = @developerId");
+        .query<{ userId: number | null }>("SELECT UserId AS userId FROM dbo.Developers WITH (UPDLOCK) WHERE DeveloperId = @developerId AND DeletedAt IS NULL");
       if (developer.recordset.length === 0) throw new ApiError(404, t.api.developerNotFound(input.developerId));
       if (developer.recordset[0].userId) throw new ApiError(409, t.api.developerHasAccount);
     }
@@ -197,7 +199,7 @@ export async function updateUser(
 
         UPDATE dbo.Developers
         SET IsActive = COALESCE(@isActive, IsActive)
-        WHERE UserId = @userId;
+        WHERE UserId = @userId AND DeletedAt IS NULL;
       `);
 
     if (needsProfile && !target.developerId) {
@@ -259,4 +261,54 @@ export async function resetUserPassword(actor: User, userId: number): Promise<{ 
     .input("passwordHash", sql.VarChar(255), await hashPassword(temporaryPassword))
     .query("UPDATE dbo.Users SET PasswordHash = @passwordHash WHERE UserId = @userId");
   return { temporaryPassword };
+}
+
+export async function deleteUser(actor: User, userId: number): Promise<void> {
+  const t = await getDictionary();
+  if (userId === actor.userId) throw new ApiError(403, t.deletion.cannotDeleteSelf);
+  const target = await getStoredUser(userId);
+  await assertCanManage(actor, target);
+
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+  try {
+    const checks = await new sql.Request(transaction)
+      .input("userId", sql.Int, userId)
+      .input("ownerRole", sql.VarChar(30), OWNER_ROLE)
+      .query<{ otherOwners: number; openTasks: number }>(`
+        SELECT
+          (SELECT COUNT(*) FROM dbo.Users WITH (UPDLOCK, HOLDLOCK)
+            WHERE RoleCode = @ownerRole AND IsActive = 1 AND DeletedAt IS NULL AND UserId <> @userId) AS otherOwners,
+          (SELECT COUNT(*) FROM dbo.Tasks AS t
+            INNER JOIN dbo.Developers AS d ON d.DeveloperId = t.AssigneeId
+            WHERE d.UserId = @userId AND t.Status <> 'Completed' AND t.DeletedAt IS NULL) AS openTasks
+      `);
+    const { otherOwners, openTasks } = checks.recordset[0];
+    if (target.roleCode === OWNER_ROLE && otherOwners === 0) throw new ApiError(409, t.deletion.lastOwner);
+    if (openTasks > 0) throw new ApiError(409, t.deletion.userHasOpenTasks(openTasks));
+
+    await new sql.Request(transaction)
+      .input("userId", sql.Int, userId)
+      .input("actorId", sql.Int, actor.userId)
+      .query(`
+        UPDATE dbo.Users
+        SET IsActive = 0, DeletedAt = SYSUTCDATETIME(), DeletedBy = @actorId
+        WHERE UserId = @userId AND DeletedAt IS NULL;
+
+        UPDATE e
+        SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @actorId
+        FROM dbo.EmployeeProfiles AS e
+        INNER JOIN dbo.Developers AS d ON d.DeveloperId = e.DeveloperId
+        WHERE d.UserId = @userId AND e.DeletedAt IS NULL;
+
+        UPDATE dbo.Developers
+        SET IsActive = 0, DeletedAt = SYSUTCDATETIME(), DeletedBy = @actorId
+        WHERE UserId = @userId AND DeletedAt IS NULL;
+      `);
+    await transaction.commit();
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
 }

@@ -16,7 +16,7 @@ export const getScope = cache(async (user: User): Promise<Scope | null> => {
   const result = await pool
     .request()
     .input("userId", sql.Int, user.userId)
-    .query<{ developerId: number }>("SELECT DeveloperId AS developerId FROM dbo.Developers WHERE UserId = @userId");
+    .query<{ developerId: number }>("SELECT DeveloperId AS developerId FROM dbo.Developers WHERE UserId = @userId AND DeletedAt IS NULL");
   return { developerId: result.recordset[0]?.developerId ?? NO_DEVELOPER };
 });
 

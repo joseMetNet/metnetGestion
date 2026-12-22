@@ -2,6 +2,7 @@ import { getDictionary } from "@/i18n/server";
 import { ACCESS_EDIT } from "@/lib/permissions";
 import { isRoleCodeFormat, validateRole } from "@/lib/roles";
 import { ApiError, respond } from "@/lib/server/api";
+import { assertCanDelete } from "@/lib/server/deletion";
 import { deleteRole, updateRole } from "@/lib/server/roles";
 
 async function parseRoleCode(params: Promise<{ code: string }>): Promise<string> {
@@ -26,6 +27,7 @@ export function PATCH(request: Request, { params }: RouteContext<"/api/team/role
 
 export function DELETE(_request: Request, { params }: RouteContext<"/api/team/roles/[code]">) {
   return respond({ module: "Team", level: ACCESS_EDIT }, async (user) => {
+    await assertCanDelete(user);
     const roleCode = await parseRoleCode(params);
     await deleteRole(user, roleCode);
     return { roleCode };

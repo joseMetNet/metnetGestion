@@ -1,5 +1,5 @@
 import "server-only";
-import type { CreateTaskInput, Task, TaskStatus } from "@/types";
+import type { CreateTaskInput, Task, TaskStatus, User } from "@/types";
 import { getDictionary } from "@/i18n/server";
 import { ApiError } from "./api";
 import { getPool, sql } from "./db";
@@ -40,7 +40,7 @@ export async function getProjectTasks(projectId: number, query: TaskQuery = {}):
   const pool = await getPool();
   const request = pool.request().input("projectId", sql.Int, projectId);
 
-  let statement = `${SELECT_TASKS} WHERE t.ProjectId = @projectId`;
+  let statement = `${SELECT_TASKS} WHERE t.ProjectId = @projectId AND t.DeletedAt IS NULL`;
   if (status) {
     request.input("status", sql.VarChar(20), status);
     statement += " AND t.Status = @status";
@@ -69,8 +69,8 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
     .input("assigneeId", sql.Int, input.assigneeId)
     .query<{ projectExists: number; developerExists: number }>(`
       SELECT
-        (SELECT COUNT(*) FROM dbo.Projects WHERE ProjectId = @projectId) AS projectExists,
-        (SELECT COUNT(*) FROM dbo.Developers WHERE DeveloperId = @assigneeId AND IsActive = 1) AS developerExists
+        (SELECT COUNT(*) FROM dbo.Projects WHERE ProjectId = @projectId AND DeletedAt IS NULL) AS projectExists,
+        (SELECT COUNT(*) FROM dbo.Developers WHERE DeveloperId = @assigneeId AND IsActive = 1 AND DeletedAt IS NULL) AS developerExists
     `);
   const { projectExists, developerExists } = references.recordset[0];
   const t = await getDictionary();
@@ -98,4 +98,18 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
     .input("taskId", sql.Int, created.recordset[0].taskId)
     .query<TaskRow>(`${SELECT_TASKS} WHERE t.TaskId = @taskId`);
   return toTask(result.recordset[0]);
+}
+
+export async function deleteTask(actor: User, taskId: number): Promise<void> {
+  const pool = await getPool();
+  const result = await pool
+    .request()
+    .input("taskId", sql.Int, taskId)
+    .input("actorId", sql.Int, actor.userId)
+    .query(`
+      UPDATE dbo.Tasks
+      SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @actorId
+      WHERE TaskId = @taskId AND DeletedAt IS NULL
+    `);
+  if (result.rowsAffected[0] === 0) throw new ApiError(404, (await getDictionary()).api.taskNotFound);
 }

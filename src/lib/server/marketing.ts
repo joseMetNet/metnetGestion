@@ -6,6 +6,7 @@ import { ACCESS_EDIT, canAccess } from "@/lib/permissions";
 import type { Incident, IncidentDetail, IncidentImage, IncidentInput, IncidentStatus, User } from "@/types";
 import { ApiError } from "./api";
 import { getPool, sql } from "./db";
+import { assertCanDelete } from "./deletion";
 import { getProjectOptions } from "./projects";
 import { getScope } from "./scope";
 
@@ -34,8 +35,10 @@ const INCIDENT_COLUMNS = `
   i.CreatedAt AS createdAt,
   i.UpdatedAt AS updatedAt,
   i.ResolvedAt AS resolvedAt,
-  (SELECT COUNT(*) FROM dbo.MarketingIncidentImages AS img WHERE img.IncidentId = i.IncidentId) AS imageCount,
-  (SELECT MIN(img.ImageId) FROM dbo.MarketingIncidentImages AS img WHERE img.IncidentId = i.IncidentId) AS coverImageId
+  (SELECT COUNT(*) FROM dbo.MarketingIncidentImages AS img
+    WHERE img.IncidentId = i.IncidentId AND img.DeletedAt IS NULL) AS imageCount,
+  (SELECT MIN(img.ImageId) FROM dbo.MarketingIncidentImages AS img
+    WHERE img.IncidentId = i.IncidentId AND img.DeletedAt IS NULL) AS coverImageId
 `;
 
 const INCIDENT_FROM = `
@@ -67,6 +70,7 @@ export async function getIncidents(): Promise<Incident[]> {
   const result = await pool.request().query<IncidentRow>(`
     SELECT ${INCIDENT_COLUMNS}
     ${INCIDENT_FROM}
+    WHERE i.DeletedAt IS NULL
     ORDER BY CASE i.Status WHEN 'Open' THEN 0 WHEN 'InProgress' THEN 1 ELSE 2 END, i.CreatedAt DESC
   `);
   return result.recordset.map(toIncident);
@@ -77,7 +81,7 @@ export async function getIncident(incidentId: number): Promise<IncidentDetail | 
   const result = await pool
     .request()
     .input("incidentId", sql.Int, incidentId)
-    .query<IncidentRow>(`SELECT ${INCIDENT_COLUMNS} ${INCIDENT_FROM} WHERE i.IncidentId = @incidentId`);
+    .query<IncidentRow>(`SELECT ${INCIDENT_COLUMNS} ${INCIDENT_FROM} WHERE i.IncidentId = @incidentId AND i.DeletedAt IS NULL`);
   const row = result.recordset[0];
   if (!row) return null;
 
@@ -87,7 +91,7 @@ export async function getIncident(incidentId: number): Promise<IncidentDetail | 
     .query<Omit<IncidentImage, "uploadedAt"> & { uploadedAt: Date }>(`
       SELECT ImageId AS imageId, FileName AS fileName, SizeBytes AS sizeBytes, UploadedAt AS uploadedAt
       FROM dbo.MarketingIncidentImages
-      WHERE IncidentId = @incidentId
+      WHERE IncidentId = @incidentId AND DeletedAt IS NULL
       ORDER BY ImageId
     `);
 
@@ -214,9 +218,18 @@ export async function setIncidentStatus(user: User, incidentId: number, status: 
 }
 
 export async function deleteIncident(user: User, incidentId: number): Promise<void> {
-  await requireEditableIncident(user, incidentId);
+  await assertCanDelete(user);
+  await requireIncident(incidentId);
   const pool = await getPool();
-  await pool.request().input("incidentId", sql.Int, incidentId).query("DELETE FROM dbo.MarketingIncidents WHERE IncidentId = @incidentId");
+  await pool
+    .request()
+    .input("incidentId", sql.Int, incidentId)
+    .input("userId", sql.Int, user.userId)
+    .query(`
+      UPDATE dbo.MarketingIncidents
+      SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @userId
+      WHERE IncidentId = @incidentId AND DeletedAt IS NULL
+    `);
 }
 
 export async function addIncidentImages(user: User, incidentId: number, images: UploadedImage[]): Promise<{ added: number }> {
@@ -233,7 +246,8 @@ export async function addIncidentImages(user: User, incidentId: number, images: 
 }
 
 export async function deleteIncidentImage(user: User, incidentId: number, imageId: number): Promise<void> {
-  const incident = await requireEditableIncident(user, incidentId);
+  await assertCanDelete(user);
+  const incident = await requireIncident(incidentId);
   if (!incident.images.some((image) => image.imageId === imageId)) {
     throw new ApiError(404, (await getDictionary()).api.imageNotFound);
   }
@@ -242,8 +256,11 @@ export async function deleteIncidentImage(user: User, incidentId: number, imageI
     .request()
     .input("incidentId", sql.Int, incidentId)
     .input("imageId", sql.Int, imageId)
+    .input("userId", sql.Int, user.userId)
     .query(`
-      DELETE FROM dbo.MarketingIncidentImages WHERE IncidentId = @incidentId AND ImageId = @imageId;
+      UPDATE dbo.MarketingIncidentImages
+      SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @userId
+      WHERE IncidentId = @incidentId AND ImageId = @imageId AND DeletedAt IS NULL;
       UPDATE dbo.MarketingIncidents SET UpdatedAt = SYSUTCDATETIME() WHERE IncidentId = @incidentId;
     `);
 }
@@ -258,9 +275,10 @@ export async function getIncidentImage(
     .input("incidentId", sql.Int, incidentId)
     .input("imageId", sql.Int, imageId)
     .query<{ data: Buffer; contentType: string; fileName: string }>(`
-      SELECT Data AS data, ContentType AS contentType, FileName AS fileName
-      FROM dbo.MarketingIncidentImages
-      WHERE IncidentId = @incidentId AND ImageId = @imageId
+      SELECT img.Data AS data, img.ContentType AS contentType, img.FileName AS fileName
+      FROM dbo.MarketingIncidentImages AS img
+      INNER JOIN dbo.MarketingIncidents AS i ON i.IncidentId = img.IncidentId AND i.DeletedAt IS NULL
+      WHERE img.IncidentId = @incidentId AND img.ImageId = @imageId AND img.DeletedAt IS NULL
     `);
   return result.recordset[0] ?? null;
 }

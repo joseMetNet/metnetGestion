@@ -1,6 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { DeleteButton } from "@/components/delete-button/DeleteButton";
 import { TaskAttachments } from "@/components/task-attachments/TaskAttachments";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDate } from "@/lib/dates";
@@ -17,6 +19,7 @@ interface TaskDetailProps {
 export function TaskDetail({ task, timeZone, onClose }: TaskDetailProps) {
   const { t } = useI18n();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -63,6 +66,17 @@ export function TaskDetail({ task, timeZone, onClose }: TaskDetailProps) {
           </div>
           <div className={styles.modalAttachments}>
             <TaskAttachments taskId={task.taskId} timeZone={timeZone} />
+          </div>
+          <div className={styles.modalActions}>
+            <DeleteButton
+              url={`/api/tasks/${task.taskId}`}
+              title={t.deletion.taskTitle}
+              message={t.deletion.taskText(task.title)}
+              onDeleted={() => {
+                onClose();
+                router.refresh();
+              }}
+            />
           </div>
         </div>
       </div>

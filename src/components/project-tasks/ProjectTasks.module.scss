@@ -374,3 +374,13 @@
   padding-top: 18px;
   border-top: 1px solid var(--border);
 }
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+
+  &:empty {
+    display: none;
+  }
+}

@@ -302,3 +302,29 @@
 .footerStart {
   margin-right: auto;
 }
+
+.checkboxField {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+
+  input {
+    margin-top: 3px;
+    accent-color: var(--primary);
+  }
+
+  > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  strong {
+    font-size: 14px;
+    font-weight: 600;
+  }
+}

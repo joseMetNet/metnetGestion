@@ -15,6 +15,7 @@ import {
 } from "@/lib/permissions";
 import { getRoleName, type Role } from "@/lib/roles";
 import type { TeamMember } from "@/types";
+import { DeleteButton } from "@/components/delete-button/DeleteButton";
 import { sendJson } from "@/components/ui/api";
 import { Modal } from "@/components/ui/Modal";
 import ui from "@/components/ui/ui.module.scss";
@@ -111,6 +112,17 @@ export function ManageUserModal({
       footer={
         canManage ? (
           <>
+            <DeleteButton
+              url={`/api/team/users/${member.userId}`}
+              title={t.deletion.userTitle}
+              message={t.deletion.userText(name)}
+              className={`${ui.dangerButton} ${styles.footerStart}`}
+              disabled={busy !== null}
+              onDeleted={() => {
+                onClose();
+                router.refresh();
+              }}
+            />
             <button type="button" className={ui.secondaryButton} onClick={onClose}>
               {t.team.close}
             </button>

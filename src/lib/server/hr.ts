@@ -28,7 +28,8 @@ export async function getEmployees(): Promise<Employee[]> {
   const result = await pool.request().query<EmployeeRow>(`
     SELECT d.DeveloperId AS developerId, CONCAT(d.FirstName, N' ', d.LastName) AS fullName, d.Email AS email,
            d.IsActive AS isActive, u.RoleCode AS roleCode,
-           (SELECT COUNT(*) FROM dbo.Contracts AS c WHERE c.DeveloperId = d.DeveloperId AND c.Status = 'Active') AS activeContracts,
+           (SELECT COUNT(*) FROM dbo.Contracts AS c
+             WHERE c.DeveloperId = d.DeveloperId AND c.Status = 'Active' AND c.DeletedAt IS NULL) AS activeContracts,
            CAST(CASE WHEN e.DeveloperId IS NULL THEN 0 ELSE 1 END AS BIT) AS hasProfile,
            e.DocumentType AS documentType, e.DocumentNumber AS documentNumber, e.JobTitle AS jobTitle,
            e.EmploymentType AS employmentType, CONVERT(CHAR(10), e.HireDate, 23) AS hireDate, e.Phone AS phone,
@@ -37,7 +38,8 @@ export async function getEmployees(): Promise<Employee[]> {
            e.Notes AS notes, e.UpdatedAt AS updatedAt
     FROM dbo.Developers AS d
     LEFT JOIN dbo.Users AS u ON u.UserId = d.UserId
-    LEFT JOIN dbo.EmployeeProfiles AS e ON e.DeveloperId = d.DeveloperId
+    LEFT JOIN dbo.EmployeeProfiles AS e ON e.DeveloperId = d.DeveloperId AND e.DeletedAt IS NULL
+    WHERE d.DeletedAt IS NULL
     ORDER BY d.IsActive DESC, d.FirstName, d.LastName
   `);
 
@@ -61,7 +63,7 @@ export async function saveEmployeeProfile(developerId: number, input: EmployeePr
   const exists = await pool
     .request()
     .input("developerId", sql.Int, developerId)
-    .query("SELECT 1 AS found FROM dbo.Developers WHERE DeveloperId = @developerId");
+    .query("SELECT 1 AS found FROM dbo.Developers WHERE DeveloperId = @developerId AND DeletedAt IS NULL");
   if (exists.recordset.length === 0) throw new ApiError(404, t.api.developerNotFound(developerId));
 
   try {

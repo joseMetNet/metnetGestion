@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
+import { useCanDelete } from "@/components/delete-button/DeleteButton";
 import { ChevronLeftIcon, ImageIcon, TrashIcon } from "@/components/icons";
 import { sendForm, sendJson } from "@/components/ui/api";
 import { Modal } from "@/components/ui/Modal";
@@ -30,6 +31,7 @@ type Status = { kind: "success" | "error"; message: string } | null;
 export function IncidentDetailView({ incident, projects, canEdit, timeZone }: IncidentDetailViewProps) {
   const { t } = useI18n();
   const router = useRouter();
+  const canDelete = useCanDelete();
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -112,15 +114,19 @@ export function IncidentDetailView({ incident, projects, canEdit, timeZone }: In
           <ChevronLeftIcon size={14} />
           {t.marketing.allIncidents}
         </Link>
-        {canEdit && (
+        {(canEdit || canDelete) && (
           <div className={styles.headerActions}>
-            <button type="button" className={ui.secondaryButton} onClick={() => setIsEditing(true)}>
-              {t.marketing.edit}
-            </button>
-            <button type="button" className={ui.dangerButton} onClick={() => setIsDeleting(true)}>
-              <TrashIcon size={15} />
-              {t.marketing.delete}
-            </button>
+            {canEdit && (
+              <button type="button" className={ui.secondaryButton} onClick={() => setIsEditing(true)}>
+                {t.marketing.edit}
+              </button>
+            )}
+            {canDelete && (
+              <button type="button" className={ui.dangerButton} onClick={() => setIsDeleting(true)}>
+                <TrashIcon size={15} />
+                {t.marketing.delete}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -162,7 +168,7 @@ export function IncidentDetailView({ incident, projects, canEdit, timeZone }: In
                     >
                       <Image src={image.url} alt={image.fileName} fill sizes="(max-width: 700px) 50vw, 220px" unoptimized />
                     </button>
-                    {canEdit && (
+                    {canDelete && (
                       <button
                         type="button"
                         className={styles.galleryDelete}
@@ -286,6 +292,7 @@ export function IncidentDetailView({ incident, projects, canEdit, timeZone }: In
           }
         >
           <p className={ui.hint}>{t.marketing.deleteText(incident.title)}</p>
+          <p className={ui.hint}>{t.deletion.hint}</p>
           {deleteError && (
             <div className={ui.alertError} role="alert">
               {deleteError}

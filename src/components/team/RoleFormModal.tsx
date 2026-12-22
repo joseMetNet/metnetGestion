@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useCanDelete } from "@/components/delete-button/DeleteButton";
 import { sendJson } from "@/components/ui/api";
 import { Modal } from "@/components/ui/Modal";
 import ui from "@/components/ui/ui.module.scss";
@@ -48,6 +49,7 @@ export function RoleFormModal({ role, actor, canEdit, onClose, onSaved }: RoleFo
     nameEs: role?.nameEs ?? "",
     nameEn: role?.nameEn ?? "",
     tier: role?.tier ?? ("Member" as RoleTier),
+    hasDeveloperProfile: role?.hasDeveloperProfile ?? false,
     permissions: role?.permissions ?? emptyPermissions(),
   });
   const [errors, setErrors] = useState<RoleFieldErrors>({});
@@ -61,7 +63,8 @@ export function RoleFormModal({ role, actor, canEdit, onClose, onSaved }: RoleFo
     canEdit && (!role || (isWithin(role.permissions, actor.permissions) && (role.tier !== "SuperAdmin" || actor.roleTier === "SuperAdmin")));
   const accessLocked = !isManageable || isOwner || isOwn;
   const tierLocked = accessLocked || Boolean(role && role.userCount > 0);
-  const canDelete = Boolean(role && isManageable && !role.isSystem && role.userCount === 0);
+  const canDeleteRecords = useCanDelete();
+  const canDelete = Boolean(canDeleteRecords && role && isManageable && !role.isSystem && role.userCount === 0);
   const notice = !canEdit
     ? null
     : !isManageable
@@ -212,6 +215,21 @@ export function RoleFormModal({ role, actor, canEdit, onClose, onSaved }: RoleFo
           {errors.tier && <span className={ui.fieldError}>{errors.tier}</span>}
         </div>
 
+        {values.tier === "Admin" && (
+          <label className={styles.checkboxField}>
+            <input
+              type="checkbox"
+              checked={values.hasDeveloperProfile}
+              disabled={!isManageable || busy !== null}
+              onChange={(event) => setValues((current) => ({ ...current, hasDeveloperProfile: event.target.checked }))}
+            />
+            <span>
+              <strong>{t.deletion.developerProfile}</strong>
+              <span className={ui.hint}>{t.deletion.developerProfileHint}</span>
+            </span>
+          </label>
+        )}
+
         <section className={styles.section}>
           <h3>{t.roleManager.permissionsSection}</h3>
           <p className={ui.hint}>{t.roleManager.permissionsHint}</p>
@@ -241,7 +259,9 @@ export function RoleFormModal({ role, actor, canEdit, onClose, onSaved }: RoleFo
           </div>
         </section>
 
-        {role && isManageable && !canDelete && !role.isSystem && <span className={ui.hint}>{t.roleManager.deleteHint}</span>}
+        {canDeleteRecords && role && isManageable && !canDelete && !role.isSystem && (
+          <span className={ui.hint}>{t.roleManager.deleteHint}</span>
+        )}
       </form>
     </Modal>
   );

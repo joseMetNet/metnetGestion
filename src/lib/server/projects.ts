@@ -13,7 +13,9 @@ const PROJECT_COLUMNS = `
   p.Status AS status,
   CONVERT(CHAR(10), p.StartDate, 23) AS startDate,
   CONVERT(CHAR(10), p.EndDate, 23) AS endDate,
-  (SELECT COUNT(*) FROM dbo.ProjectMembers AS m WHERE m.ProjectId = p.ProjectId) AS memberCount,
+  (SELECT COUNT(*) FROM dbo.ProjectMembers AS m
+    INNER JOIN dbo.Developers AS md ON md.DeveloperId = m.DeveloperId AND md.DeletedAt IS NULL
+    WHERE m.ProjectId = p.ProjectId) AS memberCount,
   COUNT(t.TaskId) AS totalTasks,
   COUNT(CASE WHEN t.Status <> 'Completed' THEN 1 END) AS openTasks,
   COUNT(CASE WHEN t.Status = 'Completed' THEN 1 END) AS completedTasks
@@ -23,14 +25,14 @@ const GROUP_COLUMNS = "p.ProjectId, p.Name, p.ClientName, p.Status, p.StartDate,
 
 const SCOPE_FILTER = `
   (EXISTS (SELECT 1 FROM dbo.ProjectMembers AS m WHERE m.ProjectId = p.ProjectId AND m.DeveloperId = @developerId)
-   OR EXISTS (SELECT 1 FROM dbo.Tasks AS x WHERE x.ProjectId = p.ProjectId AND x.AssigneeId = @developerId))
+   OR EXISTS (SELECT 1 FROM dbo.Tasks AS x WHERE x.ProjectId = p.ProjectId AND x.AssigneeId = @developerId AND x.DeletedAt IS NULL))
 `;
 
 async function queryProjects(scope: Scope | null, projectId?: number): Promise<ProjectHealth[]> {
   const pool = await getPool();
   const request = pool.request();
-  const conditions: string[] = [];
-  let taskJoin = "t.ProjectId = p.ProjectId";
+  const conditions: string[] = ["p.DeletedAt IS NULL"];
+  let taskJoin = "t.ProjectId = p.ProjectId AND t.DeletedAt IS NULL";
 
   if (scope) {
     request.input("developerId", sql.Int, scope.developerId);
@@ -42,7 +44,7 @@ async function queryProjects(scope: Scope | null, projectId?: number): Promise<P
     conditions.push("p.ProjectId = @projectId");
   }
 
-  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  const where = `WHERE ${conditions.join(" AND ")}`;
   const result = await request.query<ProjectHealth>(`
     SELECT ${PROJECT_COLUMNS}
     FROM dbo.Projects AS p
@@ -74,13 +76,13 @@ export async function getProjectMembers(projectId: number): Promise<ProjectMembe
         d.Email AS email,
         d.IsActive AS isActive,
         (SELECT COUNT(*) FROM dbo.Tasks AS t
-          WHERE t.ProjectId = @projectId AND t.AssigneeId = d.DeveloperId AND t.Status <> 'Completed') AS openTasks,
+          WHERE t.ProjectId = @projectId AND t.AssigneeId = d.DeveloperId AND t.Status <> 'Completed' AND t.DeletedAt IS NULL) AS openTasks,
         (SELECT STRING_AGG(o.Name, NCHAR(31)) FROM dbo.ProjectMembers AS om
           INNER JOIN dbo.Projects AS o ON o.ProjectId = om.ProjectId
-          WHERE om.DeveloperId = d.DeveloperId AND om.ProjectId <> @projectId) AS otherProjects
+          WHERE om.DeveloperId = d.DeveloperId AND om.ProjectId <> @projectId AND o.DeletedAt IS NULL) AS otherProjects
       FROM dbo.ProjectMembers AS m
       INNER JOIN dbo.Developers AS d ON d.DeveloperId = m.DeveloperId
-      WHERE m.ProjectId = @projectId
+      WHERE m.ProjectId = @projectId AND d.DeletedAt IS NULL
       ORDER BY fullName
     `);
   return result.recordset.map((row) => ({
@@ -94,7 +96,9 @@ export async function getProjectMemberIds(): Promise<Record<number, number[]>> {
   const result = await pool
     .request()
     .query<{ projectId: number; developerId: number }>(
-      "SELECT ProjectId AS projectId, DeveloperId AS developerId FROM dbo.ProjectMembers",
+      `SELECT m.ProjectId AS projectId, m.DeveloperId AS developerId
+        FROM dbo.ProjectMembers AS m
+        INNER JOIN dbo.Developers AS d ON d.DeveloperId = m.DeveloperId AND d.DeletedAt IS NULL`,
     );
   const members: Record<number, number[]> = {};
   for (const { projectId, developerId } of result.recordset) (members[projectId] ??= []).push(developerId);
@@ -107,7 +111,12 @@ export async function isProjectMember(projectId: number, developerId: number): P
     .request()
     .input("projectId", sql.Int, projectId)
     .input("developerId", sql.Int, developerId)
-    .query("SELECT 1 AS found FROM dbo.ProjectMembers WHERE ProjectId = @projectId AND DeveloperId = @developerId");
+    .query(`
+      SELECT 1 AS found
+      FROM dbo.ProjectMembers AS m
+      INNER JOIN dbo.Developers AS d ON d.DeveloperId = m.DeveloperId AND d.DeletedAt IS NULL
+      WHERE m.ProjectId = @projectId AND m.DeveloperId = @developerId
+    `);
   return result.recordset.length > 0;
 }
 
@@ -135,7 +144,7 @@ export async function updateProject(projectId: number, input: ProjectInput): Pro
   const result = await bindProject(pool.request(), input).input("projectId", sql.Int, projectId).query(`
     UPDATE dbo.Projects
     SET Name = @name, ClientName = @clientName, StartDate = @startDate, EndDate = @endDate, Status = @status
-    WHERE ProjectId = @projectId
+    WHERE ProjectId = @projectId AND DeletedAt IS NULL
   `);
   if (result.rowsAffected[0] === 0) throw new ApiError(404, (await getDictionary()).api.projectNotFound(projectId));
 }
@@ -149,8 +158,8 @@ async function assertProjectAndDeveloper(projectId: number, developerId: number)
     .input("developerId", sql.Int, developerId)
     .query<{ projectExists: number; developerExists: number }>(`
       SELECT
-        (SELECT COUNT(*) FROM dbo.Projects WHERE ProjectId = @projectId) AS projectExists,
-        (SELECT COUNT(*) FROM dbo.Developers WHERE DeveloperId = @developerId AND IsActive = 1) AS developerExists
+        (SELECT COUNT(*) FROM dbo.Projects WHERE ProjectId = @projectId AND DeletedAt IS NULL) AS projectExists,
+        (SELECT COUNT(*) FROM dbo.Developers WHERE DeveloperId = @developerId AND IsActive = 1 AND DeletedAt IS NULL) AS developerExists
     `);
   const { projectExists, developerExists } = result.recordset[0];
   if (!projectExists) throw new ApiError(404, t.api.projectNotFound(projectId));
@@ -207,7 +216,7 @@ export async function replaceProjectMember(
 
         UPDATE dbo.Tasks
         SET AssigneeId = @newId
-        WHERE ProjectId = @projectId AND AssigneeId = @currentId AND Status <> 'Completed';
+        WHERE ProjectId = @projectId AND AssigneeId = @currentId AND Status <> 'Completed' AND DeletedAt IS NULL;
 
         DECLARE @moved INT = @@ROWCOUNT;
 
@@ -227,4 +236,31 @@ export async function getProjectOptions(user: User): Promise<{ projectId: number
   if (!canAccess(user.permissions, "Projects")) return [];
   const projects = await getProjects(await getScope(user));
   return projects.map(({ projectId, name }) => ({ projectId, name }));
+}
+
+export async function deleteProject(actor: User, projectId: number): Promise<void> {
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+  try {
+    const result = await new sql.Request(transaction)
+      .input("projectId", sql.Int, projectId)
+      .input("actorId", sql.Int, actor.userId)
+      .query(`
+        UPDATE dbo.Projects
+        SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @actorId
+        WHERE ProjectId = @projectId AND DeletedAt IS NULL;
+
+        DECLARE @deleted INT = @@ROWCOUNT;
+
+        UPDATE dbo.Tasks
+        SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @actorId
+        WHERE ProjectId = @projectId AND DeletedAt IS NULL AND @deleted > 0;
+      `);
+    if (result.rowsAffected[0] === 0) throw new ApiError(404, (await getDictionary()).api.projectNotFound(projectId));
+    await transaction.commit();
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
 }

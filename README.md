@@ -28,8 +28,9 @@ Manages projects, tasks and team workload. Built with Next.js (App Router), Type
    | `13_create_role_management.sql` | Adds names in both languages and role types so roles can be created and renamed |
    | `14_create_task_activity.sql` | Stores task observations and status history, and lets collaborator roles open the dashboard |
    | `15_create_task_attachments.sql` | Stores the files attached to tasks (images, PDF, Office documents, text and ZIP) |
+   | `16_add_soft_delete.sql` | Adds soft delete (DeletedAt, DeletedBy) to every record and lets a role count as a developer |
 
-   Run scripts 02 to 04 and 06 to 15 while connected to the `NovaTeam` database.
+   Run scripts 02 to 04 and 06 to 16 while connected to the `NovaTeam` database.
 
 2. Copy `.env.example` to `.env` and fill in the database values and `SESSION_SECRET` (at least 32 random characters). Never commit `.env`.
 

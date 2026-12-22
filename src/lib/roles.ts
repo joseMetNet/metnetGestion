@@ -21,12 +21,14 @@ export interface RoleIdentity extends RoleNames {
 
 export interface Role extends RoleIdentity {
   isSystem: boolean;
+  hasDeveloperProfile: boolean;
   permissions: Permissions;
   userCount: number;
 }
 
 export interface RoleInput extends RoleNames {
   tier: RoleTier;
+  hasDeveloperProfile: boolean;
   permissions: Permissions;
 }
 
@@ -48,6 +50,14 @@ export function getRoleName(role: RoleNames, locale: Locale): string {
 
 export function getRoleLabel(role: RoleIdentity, locale: Locale, tiers: Dictionary["roleTiers"]): string {
   return role.tier === "Member" ? getRoleName(role, locale) : tiers[role.tier];
+}
+
+export function canDeleteRecords(user: { roleCode: RoleCode }): boolean {
+  return user.roleCode === OWNER_ROLE;
+}
+
+export function needsDeveloperProfile(role: Pick<Role, "tier" | "hasDeveloperProfile">): boolean {
+  return role.tier === "Member" || (role.tier === "Admin" && role.hasDeveloperProfile);
 }
 
 export function isOwnerPermissions(permissions: Permissions): boolean {
@@ -72,7 +82,8 @@ export function validateRole(input: unknown, messages: Dictionary["validation"])
 
   if (Object.keys(errors).length > 0 || !isRoleTier(values.tier)) return { success: false, errors };
   const permissions = Object.fromEntries(MODULES.map((moduleCode) => [moduleCode, rawPermissions[moduleCode]])) as Permissions;
-  return { success: true, data: { nameEn, nameEs, tier: values.tier, permissions } };
+  const hasDeveloperProfile = values.tier === "Admin" && values.hasDeveloperProfile === true;
+  return { success: true, data: { nameEn, nameEs, tier: values.tier, hasDeveloperProfile, permissions } };
 }
 
 export function toRoleCode(name: string): string {

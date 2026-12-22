@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { DataTable, type TableColumn } from "@/components/data-table/DataTable";
+import { DeleteButton } from "@/components/delete-button/DeleteButton";
 import { PlusIcon, SearchIcon } from "@/components/icons";
 import { sendJson } from "@/components/ui/api";
 import { Modal } from "@/components/ui/Modal";
@@ -76,6 +77,19 @@ function CompanyFormModal({ company, onClose }: { company: Company | null; onClo
       onClose={onClose}
       footer={
         <>
+          {company && (
+            <DeleteButton
+              url={`/api/finance/companies/${company.companyId}`}
+              title={t.deletion.companyTitle}
+              message={t.deletion.companyText(company.name)}
+              className={`${ui.dangerButton} ${styles.footerStart}`}
+              disabled={isSubmitting}
+              onDeleted={() => {
+                router.refresh();
+                onClose();
+              }}
+            />
+          )}
           <button type="button" className={ui.secondaryButton} onClick={onClose}>
             {t.finance.cancel}
           </button>

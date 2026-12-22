@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { DeleteButton } from "@/components/delete-button/DeleteButton";
 import { PriorityBadge, StatusBadge } from "@/components/project-tasks/TaskBadges";
 import { TaskAttachments } from "@/components/task-attachments/TaskAttachments";
 import { sendJson } from "@/components/ui/api";
@@ -39,6 +41,7 @@ export function TaskPanel({ task, timeZone, isScoped, busy, onStatusChange, onNo
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
   const [isPosting, setIsPosting] = useState(false);
+  const router = useRouter();
 
   const dateTime = (value: string) =>
     new Date(value).toLocaleString(t.dateLocale, { timeZone, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -213,6 +216,18 @@ export function TaskPanel({ task, timeZone, isScoped, busy, onStatusChange, onNo
             </form>
           )}
         </section>
+
+        <div className={styles.panelActions}>
+          <DeleteButton
+            url={`/api/tasks/${task.taskId}`}
+            title={t.deletion.taskTitle}
+            message={t.deletion.taskText(task.title)}
+            onDeleted={() => {
+              onClose();
+              router.refresh();
+            }}
+          />
+        </div>
       </div>
     </Modal>
   );

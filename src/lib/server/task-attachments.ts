@@ -10,6 +10,7 @@ import {
   type TaskAttachment,
   type TaskAttachmentList,
 } from "@/lib/task-attachments";
+import { canDeleteRecords } from "@/lib/roles";
 import type { User } from "@/types";
 import { ApiError } from "./api";
 import { getPool, sql } from "./db";
@@ -18,6 +19,7 @@ import { getScope } from "./scope";
 interface TaskAccess {
   canView: boolean;
   canAttach: boolean;
+  canDelete: boolean;
 }
 
 interface UploadedFile {
@@ -39,13 +41,18 @@ async function getTaskAccess(user: User, taskId: number): Promise<TaskAccess> {
           SELECT 1 FROM dbo.ProjectMembers AS m WHERE m.ProjectId = t.ProjectId AND m.DeveloperId = @developerId
         ) OR t.AssigneeId = @developerId THEN 1 ELSE 0 END AS BIT) AS isMember
       FROM dbo.Tasks AS t
-      WHERE t.TaskId = @taskId
+      INNER JOIN dbo.Projects AS p ON p.ProjectId = t.ProjectId AND p.DeletedAt IS NULL
+      WHERE t.TaskId = @taskId AND t.DeletedAt IS NULL
     `);
   const row = result.recordset[0];
   const canView = Boolean(row) && (!scope || row.isMember);
   if (!canView) throw new ApiError(404, (await getDictionary()).api.taskNotFound);
   const canEdit = canAccess(user.permissions, "Projects", ACCESS_EDIT);
-  return { canView, canAttach: canEdit || (scope !== null && row.assigneeId === scope.developerId) };
+  return {
+    canView,
+    canAttach: canEdit || (scope !== null && row.assigneeId === scope.developerId),
+    canDelete: canDeleteRecords(user),
+  };
 }
 
 async function assertCanAttach(user: User, taskId: number): Promise<void> {
@@ -65,7 +72,7 @@ export async function listTaskAttachments(user: User, taskId: number): Promise<T
         a.UploadedAt AS uploadedAt
       FROM dbo.TaskAttachments AS a
       LEFT JOIN dbo.Users AS u ON u.UserId = a.UploadedBy
-      WHERE a.TaskId = @taskId
+      WHERE a.TaskId = @taskId AND a.DeletedAt IS NULL
       ORDER BY a.AttachmentId
     `);
   return {
@@ -73,7 +80,7 @@ export async function listTaskAttachments(user: User, taskId: number): Promise<T
     attachments: result.recordset.map((row) => ({
       ...row,
       uploadedAt: row.uploadedAt.toISOString(),
-      canDelete: access.canAttach,
+      canDelete: access.canDelete,
     })),
   };
 }
@@ -108,7 +115,7 @@ export async function addTaskAttachments(user: User, taskId: number, files: Uplo
   try {
     const existing = await new sql.Request(transaction)
       .input("taskId", sql.Int, taskId)
-      .query<{ total: number }>("SELECT COUNT(*) AS total FROM dbo.TaskAttachments WITH (UPDLOCK, HOLDLOCK) WHERE TaskId = @taskId");
+      .query<{ total: number }>("SELECT COUNT(*) AS total FROM dbo.TaskAttachments WITH (UPDLOCK, HOLDLOCK) WHERE TaskId = @taskId AND DeletedAt IS NULL");
     if (existing.recordset[0].total + files.length > ATTACHMENTS_PER_TASK) {
       throw new ApiError(400, t.limit(ATTACHMENTS_PER_TASK), { files: t.limit(ATTACHMENTS_PER_TASK) });
     }
@@ -147,19 +154,25 @@ export async function getTaskAttachmentFile(
     .query<{ fileName: string; contentType: string; data: Buffer }>(`
       SELECT FileName AS fileName, ContentType AS contentType, Data AS data
       FROM dbo.TaskAttachments
-      WHERE TaskId = @taskId AND AttachmentId = @attachmentId
+      WHERE TaskId = @taskId AND AttachmentId = @attachmentId AND DeletedAt IS NULL
     `);
   return result.recordset[0] ?? null;
 }
 
 export async function deleteTaskAttachment(user: User, taskId: number, attachmentId: number): Promise<TaskAttachmentList> {
-  await assertCanAttach(user, taskId);
+  const access = await getTaskAccess(user, taskId);
+  if (!access.canDelete) throw new ApiError(403, (await getDictionary()).deletion.notAllowed);
   const pool = await getPool();
   const result = await pool
     .request()
     .input("taskId", sql.Int, taskId)
     .input("attachmentId", sql.Int, attachmentId)
-    .query("DELETE FROM dbo.TaskAttachments WHERE TaskId = @taskId AND AttachmentId = @attachmentId");
+    .input("userId", sql.Int, user.userId)
+    .query(`
+      UPDATE dbo.TaskAttachments
+      SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @userId
+      WHERE TaskId = @taskId AND AttachmentId = @attachmentId AND DeletedAt IS NULL
+    `);
   if (result.rowsAffected[0] === 0) throw new ApiError(404, (await getDictionary()).attachments.notFound);
   return listTaskAttachments(user, taskId);
 }

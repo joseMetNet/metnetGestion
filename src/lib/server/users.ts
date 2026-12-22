@@ -14,7 +14,7 @@ const SELECT_ACTIVE_USER = `
   SELECT UserId AS userId, CONCAT(FirstName, N' ', LastName) AS fullName, Email AS email,
     RoleCode AS roleCode, PasswordHash AS passwordHash
   FROM dbo.Users
-  WHERE IsActive = 1
+  WHERE IsActive = 1 AND DeletedAt IS NULL
 `;
 
 interface UserRow {

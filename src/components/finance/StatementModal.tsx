@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DeleteButton } from "@/components/delete-button/DeleteButton";
 import { sendJson } from "@/components/ui/api";
 import { Modal } from "@/components/ui/Modal";
 import ui from "@/components/ui/ui.module.scss";
@@ -60,6 +61,16 @@ export function StatementModal({ statement, canEdit, today, onEdit, onClose }: S
       wide
       footer={
         <>
+          <DeleteButton
+            url={`/api/finance/statements/${statement.statementId}`}
+            title={t.deletion.statementTitle}
+            message={t.deletion.statementText(statement.statementNumber)}
+            className={`${ui.dangerButton} ${styles.footerStart}`}
+            onDeleted={() => {
+              onClose();
+              router.refresh();
+            }}
+          />
           {canEdit && statement.status === "Pending" && (
             <button type="button" className={ui.secondaryButton} onClick={onEdit}>
               {t.finance.edit}

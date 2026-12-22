@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
+import { DeleteButton } from "@/components/delete-button/DeleteButton";
 import { ChevronLeftIcon } from "@/components/icons";
 import ui from "@/components/ui/ui.module.scss";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -23,6 +25,7 @@ interface ContractDetailViewProps {
 
 export function ContractDetailView({ contract, statements, options, canEdit, today }: ContractDetailViewProps) {
   const { t } = useI18n();
+  const router = useRouter();
   const [isEditing, setIsEditing] = useState(false);
   const close = useCallback(() => setIsEditing(false), []);
   const money = (amount: number) => formatMoney(amount, contract.currency, t.dateLocale);
@@ -37,11 +40,22 @@ export function ContractDetailView({ contract, statements, options, canEdit, tod
           <ChevronLeftIcon size={14} />
           {t.finance.allContracts}
         </Link>
-        {canEdit && (
-          <button type="button" className={ui.secondaryButton} onClick={() => setIsEditing(true)}>
-            {t.finance.editContract}
-          </button>
-        )}
+        <div className={styles.detailActions}>
+          {canEdit && (
+            <button type="button" className={ui.secondaryButton} onClick={() => setIsEditing(true)}>
+              {t.finance.editContract}
+            </button>
+          )}
+          <DeleteButton
+            url={`/api/finance/contracts/${contract.contractId}`}
+            title={t.deletion.contractTitle}
+            message={t.deletion.contractText(contract.contractNumber)}
+            onDeleted={() => {
+              router.push("/finance/contracts");
+              router.refresh();
+            }}
+          />
+        </div>
       </div>
 
       <section className={styles.panel}>

@@ -462,3 +462,14 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.panelActions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+
+  &:empty {
+    display: none;
+  }
+}

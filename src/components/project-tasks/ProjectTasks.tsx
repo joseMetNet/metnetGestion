@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { DataTable, type TableColumn } from "@/components/data-table/DataTable";
+import { DeleteButton } from "@/components/delete-button/DeleteButton";
 import {
   BriefcaseIcon,
   CalendarIcon,
@@ -132,6 +134,7 @@ export function ProjectTasks({
   const closeDetail = useCallback(() => setSelectedTask(null), []);
   const [isEditing, setIsEditing] = useState(false);
   const closeEdit = useCallback(() => setIsEditing(false), []);
+  const router = useRouter();
 
   const columns = useMemo(() => getColumns(t, today, timeZone), [t, today, timeZone]);
   const assignees = useMemo(() => [...new Set(tasks.map((task) => task.assigneeName))].sort(), [tasks]);
@@ -160,6 +163,15 @@ export function ProjectTasks({
                 {t.projects.editProject}
               </button>
             )}
+            <DeleteButton
+              url={`/api/projects/${project.projectId}`}
+              title={t.deletion.projectTitle}
+              message={t.deletion.projectText(project.name)}
+              onDeleted={() => {
+                router.push("/projects");
+                router.refresh();
+              }}
+            />
             {canCreateTasks && (
               <Link href={`/new-task?projectId=${project.projectId}`} className={ui.primaryButton}>
                 <PlusIcon size={16} />

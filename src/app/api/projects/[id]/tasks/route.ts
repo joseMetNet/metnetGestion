@@ -12,7 +12,7 @@ export function GET(request: NextRequest, { params }: RouteContext<"/api/project
   return respond({ module: "Projects" }, async (user) => {
     const projectId = await parsePositiveInt((await params).id, "id");
     const scope = await getScope(user);
-    if (scope && !(await getProject(projectId, scope))) {
+    if (!(await getProject(projectId, scope))) {
       throw new ApiError(404, (await getDictionary()).api.projectNotFound(projectId));
     }
     const search = request.nextUrl.searchParams;

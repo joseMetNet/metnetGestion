@@ -60,8 +60,9 @@ export async function getCompanies(): Promise<Company[]> {
   const result = await pool.request().query<Company>(`
     SELECT co.CompanyId AS companyId, co.Name AS name, co.TaxId AS taxId, co.ContactName AS contactName,
            co.ContactEmail AS contactEmail, co.Phone AS phone, co.IsActive AS isActive,
-           (SELECT COUNT(*) FROM dbo.Contracts AS c WHERE c.CompanyId = co.CompanyId) AS contractCount
+           (SELECT COUNT(*) FROM dbo.Contracts AS c WHERE c.CompanyId = co.CompanyId AND c.DeletedAt IS NULL) AS contractCount
     FROM dbo.Companies AS co
+    WHERE co.DeletedAt IS NULL
     ORDER BY co.Name
   `);
   return result.recordset;
@@ -90,7 +91,7 @@ async function saveCompany(input: CompanyInput, companyId?: number): Promise<{ c
       UPDATE dbo.Companies
       SET Name = @name, TaxId = @taxId, ContactName = @contactName, ContactEmail = @contactEmail,
           Phone = @phone, IsActive = @isActive
-      WHERE CompanyId = @companyId
+      WHERE CompanyId = @companyId AND DeletedAt IS NULL
     `);
     if (result.rowsAffected[0] === 0) await fail(404, (t) => t.api.companyNotFound);
     return { companyId };
@@ -117,11 +118,16 @@ export async function getPartyOptions(): Promise<{ developers: PartyOption[]; co
     pool
       .request()
       .query<PartyOption>(
-        "SELECT DeveloperId AS id, CONCAT(FirstName, N' ', LastName) AS name, IsActive AS isActive FROM dbo.Developers ORDER BY FirstName, LastName",
+        `SELECT d.DeveloperId AS id, CONCAT(d.FirstName, N' ', d.LastName) AS name,
+           CAST(CASE WHEN d.DeletedAt IS NULL THEN d.IsActive ELSE 0 END AS BIT) AS isActive
+         FROM dbo.Developers AS d
+         WHERE d.DeletedAt IS NULL
+            OR EXISTS (SELECT 1 FROM dbo.Contracts AS c WHERE c.DeveloperId = d.DeveloperId AND c.DeletedAt IS NULL)
+         ORDER BY d.FirstName, d.LastName`,
       ),
     pool
       .request()
-      .query<PartyOption>("SELECT CompanyId AS id, Name AS name, IsActive AS isActive FROM dbo.Companies ORDER BY Name"),
+      .query<PartyOption>("SELECT CompanyId AS id, Name AS name, IsActive AS isActive FROM dbo.Companies WHERE DeletedAt IS NULL ORDER BY Name"),
   ]);
   return { developers: developers.recordset, companies: companies.recordset };
 }
@@ -138,14 +144,14 @@ async function queryContracts(contractId?: number): Promise<Contract[]> {
            CAST(c.Amount AS FLOAT) AS amount, c.Currency AS currency, c.PaymentTerms AS paymentTerms, c.Status AS status,
            c.DocumentName AS documentName, c.DocumentType AS documentType,
            CAST(COALESCE((SELECT SUM(s.Amount) FROM dbo.BillingStatements AS s
-                          WHERE s.ContractId = c.ContractId AND s.Status <> 'Cancelled'), 0) AS FLOAT) AS billedAmount,
+                          WHERE s.ContractId = c.ContractId AND s.Status <> 'Cancelled' AND s.DeletedAt IS NULL), 0) AS FLOAT) AS billedAmount,
            CAST(COALESCE((SELECT SUM(s.Amount) FROM dbo.BillingStatements AS s
-                          WHERE s.ContractId = c.ContractId AND s.Status = 'Paid'), 0) AS FLOAT) AS paidAmount,
-           (SELECT COUNT(*) FROM dbo.BillingStatements AS s WHERE s.ContractId = c.ContractId) AS statementCount
+                          WHERE s.ContractId = c.ContractId AND s.Status = 'Paid' AND s.DeletedAt IS NULL), 0) AS FLOAT) AS paidAmount,
+           (SELECT COUNT(*) FROM dbo.BillingStatements AS s WHERE s.ContractId = c.ContractId AND s.DeletedAt IS NULL) AS statementCount
     FROM dbo.Contracts AS c
     ${PARTY_JOINS}
     LEFT JOIN dbo.Projects AS p ON p.ProjectId = c.ProjectId
-    ${contractId ? "WHERE c.ContractId = @contractId" : ""}
+    WHERE c.DeletedAt IS NULL ${contractId ? "AND c.ContractId = @contractId" : ""}
     ORDER BY CASE c.Status WHEN 'Active' THEN 0 WHEN 'Draft' THEN 1 WHEN 'Finished' THEN 2 ELSE 3 END, c.ContractId DESC
   `);
   return result.recordset.map((row) => withDocument<Contract>(row));
@@ -171,9 +177,11 @@ async function assertContractReferences(input: ContractInput, current: Contract 
     .input("companyId", sql.Int, input.companyId)
     .input("projectId", sql.Int, input.projectId)
     .query<{ developerActive: boolean | null; companyActive: boolean | null; projectExists: number }>(`
-      SELECT (SELECT IsActive FROM dbo.Developers WHERE DeveloperId = @developerId) AS developerActive,
-             (SELECT IsActive FROM dbo.Companies WHERE CompanyId = @companyId) AS companyActive,
-             (SELECT COUNT(*) FROM dbo.Projects WHERE ProjectId = @projectId) AS projectExists
+      SELECT (SELECT CAST(CASE WHEN DeletedAt IS NULL THEN IsActive ELSE 0 END AS BIT)
+                FROM dbo.Developers WHERE DeveloperId = @developerId) AS developerActive,
+             (SELECT CAST(CASE WHEN DeletedAt IS NULL THEN IsActive ELSE 0 END AS BIT)
+                FROM dbo.Companies WHERE CompanyId = @companyId) AS companyActive,
+             (SELECT COUNT(*) FROM dbo.Projects WHERE ProjectId = @projectId AND DeletedAt IS NULL) AS projectExists
     `);
   const { developerActive, companyActive, projectExists } = result.recordset[0];
   const keepsParty =
@@ -185,7 +193,7 @@ async function assertContractReferences(input: ContractInput, current: Contract 
   if (input.partyType === "Company" && (companyActive === null || (!companyActive && !keepsParty))) {
     await fail(400, (t) => t.validation.companyRequired, "companyId");
   }
-  if (input.projectId && !projectExists) await fail(400, (t) => t.validation.projectInvalid, "projectId");
+  if (input.projectId && !projectExists && input.projectId !== current?.projectId) await fail(400, (t) => t.validation.projectInvalid, "projectId");
   if (current && current.statementCount > 0) {
     if (!keepsParty) await fail(409, (t) => t.api.contractPartyLocked, "partyType");
     if (current.currency !== input.currency) await fail(409, (t) => t.api.contractCurrencyLocked, "currency");
@@ -239,14 +247,14 @@ export async function updateContract(contractId: number, input: ContractInput): 
     SET PartyType = @partyType, DeveloperId = @developerId, CompanyId = @companyId, ProjectId = @projectId,
         Title = @title, Description = @description, StartDate = @startDate, EndDate = @endDate, Amount = @amount,
         Currency = @currency, PaymentTerms = @paymentTerms, Status = @status, UpdatedAt = SYSUTCDATETIME()
-    WHERE ContractId = @contractId
+    WHERE ContractId = @contractId AND DeletedAt IS NULL
   `);
 }
 
 async function queryStatements(filter: { statementId?: number; contractId?: number } = {}): Promise<BillingStatement[]> {
   const pool = await getPool();
   const request = pool.request().input("today", sql.Date, getToday());
-  const conditions: string[] = [];
+  const conditions: string[] = ["s.DeletedAt IS NULL", "c.DeletedAt IS NULL"];
   if (filter.statementId) {
     request.input("statementId", sql.Int, filter.statementId);
     conditions.push("s.StatementId = @statementId");
@@ -268,7 +276,7 @@ async function queryStatements(filter: { statementId?: number; contractId?: numb
     FROM dbo.BillingStatements AS s
     INNER JOIN dbo.Contracts AS c ON c.ContractId = s.ContractId
     ${PARTY_JOINS}
-    ${conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : ""}
+    WHERE ${conditions.join(" AND ")}
     ORDER BY CASE s.Status WHEN 'Pending' THEN 0 WHEN 'Paid' THEN 1 ELSE 2 END, s.DueDate, s.StatementId DESC
   `);
   return result.recordset.map((row) => withDocument<BillingStatement>(row));
@@ -370,7 +378,7 @@ export async function getDocument(owner: DocumentOwner, id: number): Promise<Sto
     .request()
     .input("id", sql.Int, id)
     .query<{ name: string | null; type: string | null; data: Buffer | null }>(
-      `SELECT DocumentName AS name, DocumentType AS type, DocumentData AS data FROM ${table} WHERE ${key} = @id`,
+      `SELECT DocumentName AS name, DocumentType AS type, DocumentData AS data FROM ${table} WHERE ${key} = @id AND DeletedAt IS NULL`,
     );
   const row = result.recordset[0];
   return row?.name && row.type && row.data ? { name: row.name, type: row.type, data: row.data } : null;
@@ -392,9 +400,79 @@ export async function saveDocument(
     .query(`
       UPDATE ${table}
       SET DocumentName = @name, DocumentType = @type, DocumentData = @data, UpdatedAt = SYSUTCDATETIME()
-      WHERE ${key} = @id
+      WHERE ${key} = @id AND DeletedAt IS NULL
     `);
   if (result.rowsAffected[0] === 0) {
     await fail(404, (t) => (owner === "contract" ? t.api.contractNotFound : t.api.statementNotFound));
   }
+}
+
+export async function deleteCompany(companyId: number, userId: number): Promise<void> {
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+  try {
+    const found = await new sql.Request(transaction)
+      .input("companyId", sql.Int, companyId)
+      .query<{ contracts: number }>(`
+        SELECT (SELECT COUNT(*) FROM dbo.Contracts WITH (UPDLOCK, HOLDLOCK)
+                WHERE CompanyId = @companyId AND DeletedAt IS NULL) AS contracts
+        FROM dbo.Companies WITH (UPDLOCK)
+        WHERE CompanyId = @companyId AND DeletedAt IS NULL
+      `);
+    const company = found.recordset[0];
+    if (!company) return await fail(404, (t) => t.api.companyNotFound);
+    if (company.contracts > 0) await fail(409, (t) => t.deletion.companyHasContracts(company.contracts));
+    await new sql.Request(transaction)
+      .input("companyId", sql.Int, companyId)
+      .input("userId", sql.Int, userId)
+      .query("UPDATE dbo.Companies SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @userId WHERE CompanyId = @companyId");
+    await transaction.commit();
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+}
+
+export async function deleteContract(contractId: number, userId: number): Promise<void> {
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+  try {
+    const result = await new sql.Request(transaction)
+      .input("contractId", sql.Int, contractId)
+      .input("userId", sql.Int, userId)
+      .query(`
+        UPDATE dbo.Contracts
+        SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @userId
+        WHERE ContractId = @contractId AND DeletedAt IS NULL;
+
+        DECLARE @deleted INT = @@ROWCOUNT;
+
+        UPDATE dbo.BillingStatements
+        SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @userId
+        WHERE ContractId = @contractId AND DeletedAt IS NULL AND @deleted > 0;
+      `);
+    if (result.rowsAffected[0] === 0) await fail(404, (t) => t.api.contractNotFound);
+    await transaction.commit();
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+}
+
+export async function deleteStatement(statementId: number, userId: number): Promise<void> {
+  const pool = await getPool();
+  const result = await pool
+    .request()
+    .input("statementId", sql.Int, statementId)
+    .input("userId", sql.Int, userId)
+    .query(`
+      UPDATE s
+      SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @userId
+      FROM dbo.BillingStatements AS s
+      INNER JOIN dbo.Contracts AS c ON c.ContractId = s.ContractId AND c.DeletedAt IS NULL
+      WHERE s.StatementId = @statementId AND s.DeletedAt IS NULL
+    `);
+  if (result.rowsAffected[0] === 0) await fail(404, (t) => t.api.statementNotFound);
 }

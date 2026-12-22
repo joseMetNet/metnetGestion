@@ -24,6 +24,7 @@ interface RoleRow {
   nameEs: string;
   tier: string;
   isSystem: boolean;
+  hasDeveloperProfile: boolean;
   userCount: number;
 }
 
@@ -32,8 +33,10 @@ export const getRoles = cache(async (): Promise<Role[]> => {
   const [roles, permissions] = await Promise.all([
     pool.request().query<RoleRow>(`
       SELECT r.RoleCode AS roleCode, r.NameEn AS nameEn, r.NameEs AS nameEs, r.Tier AS tier, r.IsSystem AS isSystem,
-        (SELECT COUNT(*) FROM dbo.Users AS u WHERE u.RoleCode = r.RoleCode) AS userCount
+        r.HasDeveloperProfile AS hasDeveloperProfile,
+        (SELECT COUNT(*) FROM dbo.Users AS u WHERE u.RoleCode = r.RoleCode AND u.DeletedAt IS NULL) AS userCount
       FROM dbo.Roles AS r
+      WHERE r.DeletedAt IS NULL
       ORDER BY r.SortOrder, r.RoleCode
     `),
     pool
@@ -59,6 +62,7 @@ export const getRoles = cache(async (): Promise<Role[]> => {
       nameEs: row.nameEs,
       tier: isRoleTier(row.tier) ? row.tier : "Member",
       isSystem: row.isSystem,
+      hasDeveloperProfile: row.hasDeveloperProfile,
       permissions: byRole.get(row.roleCode) ?? emptyPermissions(),
       userCount: row.userCount,
     }));
@@ -93,6 +97,18 @@ async function translateDuplicate(error: unknown): Promise<never> {
   throw error;
 }
 
+async function createDeveloperProfiles(transaction: sql.Transaction, roleCode: RoleCode): Promise<void> {
+  await new sql.Request(transaction).input("roleCode", sql.VarChar(30), roleCode).query(`
+    INSERT INTO dbo.Developers (FirstName, LastName, Email, IsActive, UserId)
+    SELECT u.FirstName, u.LastName, LEFT(u.Email, 100), u.IsActive, u.UserId
+    FROM dbo.Users AS u
+    WHERE u.RoleCode = @roleCode
+      AND u.DeletedAt IS NULL
+      AND NOT EXISTS (SELECT 1 FROM dbo.Developers AS d WHERE d.UserId = u.UserId)
+      AND NOT EXISTS (SELECT 1 FROM dbo.Developers AS d WHERE d.Email = LEFT(u.Email, 100) AND d.DeletedAt IS NULL)
+  `);
+}
+
 async function writePermissions(transaction: sql.Transaction, roleCode: RoleCode, permissions: Permissions): Promise<void> {
   await new sql.Request(transaction)
     .input("roleCode", sql.VarChar(30), roleCode)
@@ -125,9 +141,11 @@ export async function createRole(actor: User, input: RoleInput): Promise<{ roleC
       .input("nameEn", sql.NVarChar(60), input.nameEn)
       .input("nameEs", sql.NVarChar(60), input.nameEs)
       .input("tier", sql.VarChar(20), input.tier)
+      .input("hasDeveloperProfile", sql.Bit, input.hasDeveloperProfile)
       .query(`
-        INSERT INTO dbo.Roles (RoleCode, NameEn, NameEs, Tier, SortOrder, IsSystem)
-        SELECT @roleCode, @nameEn, @nameEs, @tier, CASE WHEN MAX(SortOrder) >= 255 THEN 255 ELSE COALESCE(MAX(SortOrder), 0) + 1 END, 0
+        INSERT INTO dbo.Roles (RoleCode, NameEn, NameEs, Tier, SortOrder, IsSystem, HasDeveloperProfile)
+        SELECT @roleCode, @nameEn, @nameEs, @tier,
+          CASE WHEN MAX(SortOrder) >= 255 THEN 255 ELSE COALESCE(MAX(SortOrder), 0) + 1 END, 0, @hasDeveloperProfile
         FROM dbo.Roles
       `);
     await writePermissions(transaction, roleCode, input.permissions);
@@ -162,12 +180,15 @@ export async function updateRole(actor: User, roleCode: RoleCode, input: RoleInp
       .input("nameEn", sql.NVarChar(60), input.nameEn)
       .input("nameEs", sql.NVarChar(60), input.nameEs)
       .input("tier", sql.VarChar(20), input.tier)
+      .input("hasDeveloperProfile", sql.Bit, input.hasDeveloperProfile)
       .query(`
         UPDATE dbo.Roles
-        SET NameEn = @nameEn, NameEs = @nameEs, Tier = @tier, UpdatedAt = SYSUTCDATETIME()
+        SET NameEn = @nameEn, NameEs = @nameEs, Tier = @tier, HasDeveloperProfile = @hasDeveloperProfile,
+          UpdatedAt = SYSUTCDATETIME()
         WHERE RoleCode = @roleCode
       `);
     if (permissionsChanged) await writePermissions(transaction, roleCode, input.permissions);
+    if (input.hasDeveloperProfile && !role.hasDeveloperProfile) await createDeveloperProfiles(transaction, roleCode);
     await transaction.commit();
   } catch (error) {
     await transaction.rollback();
@@ -187,12 +208,18 @@ export async function deleteRole(actor: User, roleCode: RoleCode): Promise<void>
   try {
     const users = await new sql.Request(transaction)
       .input("roleCode", sql.VarChar(30), roleCode)
-      .query<{ total: number }>("SELECT COUNT(*) AS total FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE RoleCode = @roleCode");
+      .query<{ total: number }>(
+        "SELECT COUNT(*) AS total FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE RoleCode = @roleCode AND DeletedAt IS NULL",
+      );
     if (users.recordset[0].total > 0) throw new ApiError(409, t.api.roleInUse);
-    await new sql.Request(transaction).input("roleCode", sql.VarChar(30), roleCode).query(`
-      DELETE FROM dbo.RolePermissions WHERE RoleCode = @roleCode;
-      DELETE FROM dbo.Roles WHERE RoleCode = @roleCode AND IsSystem = 0;
-    `);
+    await new sql.Request(transaction)
+      .input("roleCode", sql.VarChar(30), roleCode)
+      .input("userId", sql.Int, actor.userId)
+      .query(`
+        UPDATE dbo.Roles
+        SET DeletedAt = SYSUTCDATETIME(), DeletedBy = @userId, UpdatedAt = SYSUTCDATETIME()
+        WHERE RoleCode = @roleCode AND IsSystem = 0 AND DeletedAt IS NULL
+      `);
     await transaction.commit();
   } catch (error) {
     await transaction.rollback();

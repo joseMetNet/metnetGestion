@@ -44,6 +44,7 @@ const SELECT_BOARD = `
   FROM dbo.Tasks AS t
   INNER JOIN dbo.Developers AS d ON d.DeveloperId = t.AssigneeId
   INNER JOIN dbo.Projects AS p ON p.ProjectId = t.ProjectId
+  WHERE t.DeletedAt IS NULL AND p.DeletedAt IS NULL
 `;
 
 function canWork(user: User, scope: Scope | null, assigneeId: number): boolean {
@@ -66,7 +67,7 @@ export async function getBoardTasks(user: User): Promise<BoardTask[]> {
   let statement = SELECT_BOARD;
   if (scope) {
     request.input("developerId", sql.Int, scope.developerId);
-    statement += " WHERE t.AssigneeId = @developerId";
+    statement += " AND t.AssigneeId = @developerId";
   }
   statement += " ORDER BY t.DueDate, t.TaskId";
   const result = await request.query<BoardRow>(statement);
@@ -77,7 +78,7 @@ export async function getBoardTasks(user: User): Promise<BoardTask[]> {
 export async function getBoardTask(user: User, taskId: number): Promise<BoardTask> {
   const scope = await getScope(user);
   const pool = await getPool();
-  const result = await pool.request().input("taskId", sql.Int, taskId).query<BoardRow>(`${SELECT_BOARD} WHERE t.TaskId = @taskId`);
+  const result = await pool.request().input("taskId", sql.Int, taskId).query<BoardRow>(`${SELECT_BOARD} AND t.TaskId = @taskId`);
   const row = result.recordset[0];
   if (!row || (scope && row.assigneeId !== scope.developerId)) throw new ApiError(404, (await getDictionary()).api.taskNotFound);
   return toBoardTask(row, user, scope, getToday());
@@ -143,7 +144,7 @@ export async function setTaskStatus(user: User, taskId: number, status: TaskStat
         SET Status = @to,
           CompletionDate = CASE WHEN @to = 'Completed' THEN @today END,
           UpdatedAt = SYSUTCDATETIME()
-        WHERE TaskId = @taskId AND Status = @from
+        WHERE TaskId = @taskId AND Status = @from AND DeletedAt IS NULL
       `);
     if (updated.rowsAffected[0] === 0) throw new ApiError(409, (await getDictionary()).api.taskChanged);
     await new sql.Request(transaction)
